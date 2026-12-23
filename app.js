@@ -212,6 +212,7 @@
     const man = get(LS.manual, []);
     for (const l of lines) man.push({ id: 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cat, src, kind: 'task', title: l.slice(0, 120), due: due || parseDue(l), pri: /필수|중요|꼭|마감|급/.test(l) ? 'high' : 'mid', note: '', manual: true });
     set(LS.manual, man);
+    man.slice(-lines.length).forEach((it) => pushManual(it, true));
     toast(`${lines.length}개 추가했어요`);
     render();
   }
@@ -309,7 +310,9 @@
     const c = syncCfg(); if (!c) return;
     try { const r = await fetch(c.url + '/kid/' + c.key + '/' + key + '.json', { method: 'PUT', body: JSON.stringify(v) }); setSyncState(r.ok); } catch { setSyncState(false); }
   }
+  function pushManual(it, alive) { const k = 'M_' + sk(it.id); const v = alive ? { t: Date.now(), d: true, item: it } : { t: Date.now(), d: false }; const m = metaMap(); m[k] = v; set('kid-meta', m); pushChange(k, v); }
   function applyMeta(k, v, checks, ld) {
+    if (k.startsWith('M_')) { const id = k.slice(2); const man = get(LS.manual, []).filter((i) => i.id !== id); if (v.d && v.item) man.push(v.item); set(LS.manual, man); return; }
     if (k.startsWith('V_') || k.startsWith('S_')) return;
     if (k.startsWith('L_')) {
       const parts = k.split('_'); const d8 = parts[1]; const id = parts.slice(2).join('_');
@@ -321,6 +324,7 @@
     const m = metaMap(); const checks = get('kid-checks', {}); const ld = get('kid-linkdone', {}); let ch = false;
     for (const [id, iso] of Object.entries(checks)) { const k = sk(id); if (!m[k]) { m[k] = { t: Date.parse(iso) || Date.now(), d: true, by: '' }; ch = true; } }
     for (const [dk, ids] of Object.entries(ld)) for (const id of ids) { const k = 'L_' + dk.replace(/-/g, '') + '_' + sk(id); if (!m[k]) { m[k] = { t: Date.now(), d: true, by: '' }; ch = true; } }
+    for (const it of get(LS.manual, [])) { const k = 'M_' + sk(it.id); if (!m[k]) { m[k] = { t: Date.now(), d: true, item: it }; ch = true; } }
     if (ch) set('kid-meta', m);
   }
   async function pullRemote() {
@@ -430,7 +434,7 @@
     if (!it) return;
     const id = it.dataset.id; const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'toggle') return toggle(id);
-    if (act === 'del') { set(LS.manual, get(LS.manual, []).filter((i) => i.id !== id)); return render(); }
+    if (act === 'del') { pushManual({ id }, false); set(LS.manual, get(LS.manual, []).filter((i) => i.id !== id)); return render(); }
     openDetail(id);
   });
   $('#syncBtn').addEventListener('click', () => load(localStorage.getItem(LS.pass)).catch(() => toast('불러오기 실패')));
